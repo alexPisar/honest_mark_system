@@ -25,30 +25,6 @@ namespace WebSystems.EdoSystems
 
         public override bool HasZipContent => false;
 
-        public override EventHandler<SendReceivingConfirmationEventArgs> SendReceivingConfirmationEventHandler => (object sender, SendReceivingConfirmationEventArgs e) => 
-        {
-            var doc = (Models.DiadocEdoDocument)e.Document;
-            var webClient = (WebClients.DiadocEdoClient)_webClient;
-
-            var currentMessage = webClient.GetMessage(doc.Document.MessageId, doc.Document.EntityId);
-
-            var entity = currentMessage?.Entities?.FirstOrDefault(c => c.AttachmentType == Diadoc.Api.Proto.Events.AttachmentType.UniversalTransferDocument
-            || c.AttachmentType == Diadoc.Api.Proto.Events.AttachmentType.Invoice);
-
-            if (entity == null)
-            {
-                entity = currentMessage?.Entities?.FirstOrDefault(c => c.AttachmentType == Diadoc.Api.Proto.Events.AttachmentType.UniversalTransferDocumentRevision);
-            }
-
-            if (entity == null)
-                return;
-
-            if (currentMessage.Entities.Exists(c => c.AttachmentType == Diadoc.Api.Proto.Events.AttachmentType.InvoiceReceipt))
-                return;
-
-            webClient.SendReceipt(entity.DocumentInfo.MessageId, entity.EntityId);
-        };
-
         public override bool Authorization()
         {
             if (_certificate == null)
@@ -200,10 +176,26 @@ namespace WebSystems.EdoSystems
         {
             var webClient = _webClient as WebClients.DiadocEdoClient;
             var events = webClient.GetEvents(messageId, entityId, true);
-            var mainEvent = events.FirstOrDefault(e => docType == (int?)e?.DocumentInfo?.DocumentType && e.Docflow?.DocumentAttachment != null);
+            var mainEvent = events.FirstOrDefault(e => e.DocumentId?.MessageId == messageId && e.DocumentId?.EntityId == entityId);
 
-            var documentAttachment = mainEvent.Docflow.DocumentAttachment;
-            signature = documentAttachment.Signature?.Entity?.Content?.Data;
+            Diadoc.Api.Proto.Docflow.SignedAttachmentV3 documentAttachment = null;
+
+            if (inOutType == DocumentInOutType.Outbox)
+            {
+                documentAttachment = mainEvent?.Docflow?.RecipientResponse?.Title;
+            }
+            else
+            {
+                documentAttachment = mainEvent?.Docflow?.SenderTitle?.Attachment;
+            }
+
+            if(documentAttachment == null)
+            {
+                signature = new byte[] { };
+                return null;
+            }
+
+            signature = documentAttachment.Signature?.CadesT?.Content?.Data ?? documentAttachment.Signature?.Cms?.Content?.Data;
             return documentAttachment.Attachment?.Entity?.Content?.Data;
         }
 

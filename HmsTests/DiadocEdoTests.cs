@@ -38,12 +38,12 @@ namespace HmsTests
         public void GetDocumentsTest()
         {
             var crypto = new WinApiCryptWrapper();
-            var cert = crypto.GetCertificateWithPrivateKey("0DE1BF746CC43954D0312518732E84621F6432FF", false);
+            var cert = crypto.GetCertificateWithPrivateKey("333949A354FB57AFF46203276F6BE7CC07813138", false);
             var edo = DiadocEdoClient.GetInstance();
-            var orgInn = "2504000010";
+            var orgInn = "2538150215";
             edo.Authenticate(cert, orgInn);
 
-            var docs = edo.GetDocuments("Any.OutboundFinished", ConfigSet.Configs.Config.GetInstance().EdoLastDocDateTimeByInn[orgInn]);
+            var docs = edo.GetDocuments("Any.InboundFinished", ConfigSet.Configs.Config.GetInstance().EdoLastDocDateTimeByInn[orgInn]);
             var doc = docs.Last();
 
             var selectedDoc = edo.GetDocument(doc.MessageId, doc.EntityId);
@@ -52,13 +52,10 @@ namespace HmsTests
 
             var signatureDoc = currentMessage.Entities.FirstOrDefault(e => e.ParentEntityId == doc.EntityId && e.EntityType == Diadoc.Api.Proto.Events.EntityType.Signature);
 
-            foreach (var d in docs)
-            {
-                var events = edo.GetEvents(d.MessageId, d.EntityId, true);
-                var ev = events.FirstOrDefault(e => e.DocumentInfo.DocumentType == Diadoc.Api.Proto.DocumentType.UniversalTransferDocument && e.Docflow.OutboundUniversalTransferDocumentDocflow != null);
-                var sign = ev.Docflow.DocumentAttachment;
-            }
-            //var signContent = edo.GetDocument(doc.MessageId, signatureDoc.EntityId);
+            var events = edo.GetEvents(doc.MessageId, doc.EntityId, true);
+            var ev = events.FirstOrDefault(e => e.DocumentInfo.FullVersion.TypeNamedId == "UniversalTransferDocument" && 
+            e.DocumentId.MessageId == doc.MessageId && e.DocumentId.EntityId == doc.EntityId);
+            
         }
 
         [TestMethod]

@@ -108,36 +108,26 @@ namespace WebSystems.WebClients
 
         public MessagePatch SendPatchRecipientXmlDocument(string messageId, int docType, RecipientTitleAttachment recipientAttachment)
         {
-            var messageToPost = new MessagePatchToPost
+            var messageToPost = new MessagePatchToPostV2
             {
                 BoxId = _actualBoxId,
                 MessageId = messageId
             };
 
-            if(docType == (int)DocumentType.UniversalTransferDocument || docType == (int)DocumentType.UniversalTransferDocumentRevision)
-                messageToPost.AddUniversalTransferDocumentBuyerTitle(recipientAttachment);
-            else if(docType == (int)DocumentType.XmlTorg12)
-                messageToPost.AddXmlTorg12BuyerTitle(recipientAttachment);
-            else if (docType == (int)DocumentType.XmlAcceptanceCertificate)
-                messageToPost.AddXmlAcceptanceCertificateBuyerTitle(recipientAttachment);
+            messageToPost.RecipientTitles.Add(recipientAttachment);
 
-            return CallApiSafe(new Func<MessagePatch>(() => { return _api.PostMessagePatch(_authToken, messageToPost); }));
+            return CallApiSafe(new Func<MessagePatch>(() => { return _api.PostMessagePatchV4(_authToken, messageToPost); }));
         }
 
         public MessagePatch SendPatchRecipientXmlDocument(string messageId, int docType, RecipientTitleAttachment recipientAttachment, string boxId, X509Certificate2 certificate)
         {
-            var messageToPost = new MessagePatchToPost
+            var messageToPost = new MessagePatchToPostV2
             {
                 BoxId = boxId,
                 MessageId = messageId
             };
 
-            if (docType == (int)DocumentType.UniversalTransferDocument || docType == (int)DocumentType.UniversalTransferDocumentRevision)
-                messageToPost.AddUniversalTransferDocumentBuyerTitle(recipientAttachment);
-            else if (docType == (int)DocumentType.XmlTorg12)
-                messageToPost.AddXmlTorg12BuyerTitle(recipientAttachment);
-            else if (docType == (int)DocumentType.XmlAcceptanceCertificate)
-                messageToPost.AddXmlAcceptanceCertificateBuyerTitle(recipientAttachment);
+            messageToPost.RecipientTitles.Add(recipientAttachment);
 
             try
             {
@@ -152,7 +142,7 @@ namespace WebSystems.WebClients
                     cache.Save(cache, certificate.Thumbprint);
                 }
 
-                return CallApiSafe(new Func<MessagePatch>(() => { return api.PostMessagePatch(token, messageToPost); }));
+                return CallApiSafe(new Func<MessagePatch>(() => { return api.PostMessagePatchV4(token, messageToPost); }));
             }
             finally
             {
@@ -162,7 +152,7 @@ namespace WebSystems.WebClients
 
         public MessagePatch SendPatchSignedDocument(string messageId, string parentEntityId, byte[] signature, PowerOfAttorneyToPost powerOfAttorney = null)
         {
-            var messageToPost = new MessagePatchToPost
+            var messageToPost = new MessagePatchToPostV2
             {
                 BoxId = _actualBoxId,
                 MessageId = messageId
@@ -179,7 +169,7 @@ namespace WebSystems.WebClients
 
             messageToPost.AddSignature(documentSignature);
 
-            return CallApiSafe(new Func<MessagePatch>(() => { return _api.PostMessagePatch(_authToken, messageToPost); }));
+            return CallApiSafe(new Func<MessagePatch>(() => { return _api.PostMessagePatchV4(_authToken, messageToPost); }));
         }
 
         public List<Counteragent> GetKontragents(string orgId = null)
@@ -234,7 +224,7 @@ namespace WebSystems.WebClients
             return organization;
         }
 
-        public List<DocflowEvent> GetEvents(DateTime fromDate, DateTime? toDate = null)
+        public List<DocflowEventV4> GetEvents(DateTime fromDate, DateTime? toDate = null)
         {
             var request = new GetDocflowEventsRequest
             {
@@ -248,13 +238,13 @@ namespace WebSystems.WebClients
             if (toDate != null)
                 request.Filter.ToTimestamp = new Timestamp(toDate.Value.Ticks);
 
-            var eventsResponse = CallApiSafe(new Func<GetDocflowEventsResponse>(() => _api.GetDocflowEvents(_authToken, _actualBoxId, request)));
+            var eventsResponse = CallApiSafe(new Func<GetDocflowEventsResponseV4>(() => _api.Docflow.GetDocflowEventsV4(_authToken, _actualBoxId, request)));
             var events = eventsResponse.Events;
 
             return events;
         }
 
-        public List<DocumentWithDocflow> GetEvents(string messageId, string entityId, bool includedContent = false)
+        public List<DocumentWithDocflowV4> GetEvents(string messageId, string entityId, bool includedContent = false)
         {
             var requests = new GetDocflowBatchRequest
             {
@@ -268,7 +258,7 @@ namespace WebSystems.WebClients
                 }
             };
 
-            var eventsResponse = CallApiSafe(new Func<GetDocflowBatchResponse>(() => _api.GetDocflows(_authToken, _actualBoxId, requests)));
+            var eventsResponse = CallApiSafe(new Func<GetDocflowBatchResponseV4>(() => _api.Docflow.GetDocflowsV4(_authToken, _actualBoxId, requests)));
             var events = eventsResponse.Documents;
 
             return events;
@@ -280,30 +270,46 @@ namespace WebSystems.WebClients
             return document;
         }
 
-        public void SendReceipt(string messageId, string entityId)
+        public void SendReceipt(string messageId, string entityId, Diadoc.Api.DataXml.UniversalSigner.Signer signerContent = null)
         {
             var cryptoUtil = new UtilitesLibrary.Service.CryptoUtil(_certificate);
 
-            var firstMiddleName = cryptoUtil.ParseCertAttribute(_certificate.Subject, "G");
-            string signerFirstName = firstMiddleName.IndexOf(" ") > 0 ? firstMiddleName.Substring(0, firstMiddleName.IndexOf(" ")) : string.Empty;
-            string signerPatronymic = firstMiddleName.IndexOf(" ") >= 0 && firstMiddleName.Length > firstMiddleName.IndexOf(" ") + 1 ? firstMiddleName.Substring(firstMiddleName.IndexOf(" ") + 1) : string.Empty;
+            if (signerContent == null)
+            {
+                var firstMiddleName = cryptoUtil.ParseCertAttribute(_certificate.Subject, "G");
+                string signerFirstName = firstMiddleName.IndexOf(" ") > 0 ? firstMiddleName.Substring(0, firstMiddleName.IndexOf(" ")) : string.Empty;
+                string signerPatronymic = firstMiddleName.IndexOf(" ") >= 0 && firstMiddleName.Length > firstMiddleName.IndexOf(" ") + 1 ? firstMiddleName.Substring(firstMiddleName.IndexOf(" ") + 1) : string.Empty;
 
-            var position = cryptoUtil.ParseCertAttribute(_certificate.Subject, "T");
+                var position = cryptoUtil.ParseCertAttribute(_certificate.Subject, "T");
 
-            var receipt = _api.GenerateReceiptXml(_authToken, _actualBoxId, messageId, entityId, 
-                new Diadoc.Api.Proto.Invoicing.Signer
+                signerContent = new Diadoc.Api.DataXml.UniversalSigner.Signer()
                 {
-                    SignerCertificate = _certificate.RawData,
-                    SignerCertificateThumbprint = _certificate.Thumbprint,
-                    SignerDetails = new Diadoc.Api.Proto.Invoicing.SignerDetails()
+                    Fio = new Diadoc.Api.DataXml.UniversalSigner.Fio
                     {
-                        Surname = cryptoUtil.ParseCertAttribute(_certificate.Subject, "SN"),
                         FirstName = signerFirstName,
-                        Patronymic = signerPatronymic,
-                        Inn = cryptoUtil.ParseCertAttribute(_certificate.Subject, "ИНН").TrimStart('0'),
-                        JobTitle = string.IsNullOrEmpty(position) ? "Сотрудник с правом подписи" : position
-                    }
-                });
+                        LastName = cryptoUtil.ParseCertAttribute(_certificate.Subject, "SN"),
+                        MiddleName = signerPatronymic
+                    },
+                    Position = new Diadoc.Api.DataXml.UniversalSigner.SignerPosition()
+                    {
+                        PositionSource = Diadoc.Api.DataXml.UniversalSigner.SignerPositionPositionSource.Manual,
+                        Value = string.IsNullOrEmpty(position) ? "Сотрудник с правом подписи" : position
+                    },
+                    SignerStatusSpecified = true,
+                    SignerStatus = Diadoc.Api.DataXml.UniversalSigner.SignerSignerStatus.Item1,
+                    SignatureTypeSpecified = true,
+                    SignatureType = Diadoc.Api.DataXml.UniversalSigner.SignerSignatureType.Item1,
+                    SignerPowersConfirmationMethod = Diadoc.Api.DataXml.UniversalSigner.SignerSignerPowersConfirmationMethod.Item1,
+                    SigningDate = DateTime.Now.ToString("dd.MM.yyyy")
+                };
+            }
+
+            var receipt = _api.GenerateReceiptXmlV2(_authToken, _actualBoxId, new Diadoc.Api.Proto.Invoicing.ReceiptGenerationRequestV2
+            {
+                MessageId = messageId,
+                AttachmentId = entityId,
+                SignerContent = signerContent.SerializeToXml()
+            });
 
             var receiptAttachment = new ReceiptAttachment
             {
@@ -315,7 +321,7 @@ namespace WebSystems.WebClients
                 }
             };
 
-            var postMessage = new MessagePatchToPost
+            var postMessage = new MessagePatchToPostV2
             {
                 BoxId = _actualBoxId,
                 MessageId = messageId
@@ -323,7 +329,7 @@ namespace WebSystems.WebClients
 
             postMessage.AddReceipt(receiptAttachment);
 
-            var messagePatch = CallApiSafe(new Func<MessagePatch>(() => _api.PostMessagePatch(_authToken, postMessage)));
+            var messagePatch = CallApiSafe(new Func<MessagePatch>(() => _api.PostMessagePatchV4(_authToken, postMessage)));
         }
 
         public void SendInvoiceCorrectionDocument(string messageId, string entityId, byte[] fileBytes, byte[] signature, PowerOfAttorneyToPost powerOfAttorney = null)
@@ -341,7 +347,7 @@ namespace WebSystems.WebClients
             if (powerOfAttorney != null)
                 invoiceCorrectionAttachment.SignedContent.PowerOfAttorney = powerOfAttorney;
 
-            var postMessage = new MessagePatchToPost
+            var postMessage = new MessagePatchToPostV2
             {
                 BoxId = _actualBoxId,
                 MessageId = messageId
@@ -349,7 +355,7 @@ namespace WebSystems.WebClients
 
             postMessage.AddCorrectionRequest(invoiceCorrectionAttachment);
 
-            var messagePatch = CallApiSafe(new Func<MessagePatch>(() => _api.PostMessagePatch(_authToken, postMessage)));
+            var messagePatch = CallApiSafe(new Func<MessagePatch>(() => _api.PostMessagePatchV4(_authToken, postMessage)));
         }
 
         public void SendRejectionDocument(string messageId, string entityId, byte[] fileBytes, byte[] signature, PowerOfAttorneyToPost powerOfAttorney = null)
@@ -367,15 +373,15 @@ namespace WebSystems.WebClients
             if (powerOfAttorney != null)
                 signatureRejectionAttachment.SignedContent.PowerOfAttorney = powerOfAttorney;
 
-            var postMessage = new MessagePatchToPost
+            var postMessage = new MessagePatchToPostV2
             {
                 BoxId = _actualBoxId,
                 MessageId = messageId
             };
 
-            postMessage.AddXmlSignatureRejectionAttachment(signatureRejectionAttachment);
+            postMessage.AddXmlSignatureRejection(signatureRejectionAttachment);
 
-            var messagePatch = CallApiSafe(new Func<MessagePatch>(() => _api.PostMessagePatch(_authToken, postMessage)));
+            var messagePatch = CallApiSafe(new Func<MessagePatch>(() => _api.PostMessagePatchV4(_authToken, postMessage)));
         }
 
         public void SendRevocationDocument(string messageId, string entityId, byte[] fileBytes, byte[] signature, PowerOfAttorneyToPost powerOfAttorney = null)
@@ -393,14 +399,14 @@ namespace WebSystems.WebClients
             if (powerOfAttorney != null)
                 signatureAttachment.SignedContent.PowerOfAttorney = powerOfAttorney;
 
-            var postMessage = new MessagePatchToPost
+            var postMessage = new MessagePatchToPostV2
             {
                 BoxId = _actualBoxId,
                 MessageId = messageId
             };
 
-            postMessage.AddRevocationRequestAttachment(signatureAttachment);
-            var messagePatch = CallApiSafe(new Func<MessagePatch>(() => _api.PostMessagePatch(_authToken, postMessage)));
+            postMessage.AddRevocationRequest(signatureAttachment);
+            var messagePatch = CallApiSafe(new Func<MessagePatch>(() => _api.PostMessagePatchV4(_authToken, postMessage)));
         }
 
         public List<Document> GetDocuments(string filterCategory, DateTime? dateFrom = null, DateTime? dateTo = null)
@@ -464,7 +470,7 @@ namespace WebSystems.WebClients
 
         public Message GetMessage(string messageId, string entityId, bool includedContent = false)
         {
-            var message = CallApiSafe(new Func<Message>(() => _api.GetMessage(_authToken, _actualBoxId, messageId, entityId, false, includedContent)));
+            var message = CallApiSafe(new Func<Message>(() => _api.GetMessageV6(_authToken, _actualBoxId, messageId, entityId, false, includedContent)));
             return message;
         }
 
