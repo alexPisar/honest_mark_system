@@ -1028,9 +1028,11 @@ namespace HonestMarkSystem.Models
                             if (edoSystem as DiadocEdoSystem != null)
                             {
                                 var diadocEdoSystem = edoSystem as DiadocEdoSystem;
-                                var orgId = diadocEdoSystem.GetMyOrgId(orgInn);
+                                var organization = diadocEdoSystem.GetMyOrganization(orgInn);
+                                var boxId = organization.Boxes.FirstOrDefault().BoxIdGuid;
+                                var orgId = organization.OrgId;
 
-                                parameters = new[] { orgId };
+                                parameters = new[] { boxId, orgId };
                             }
                             else if (edoSystem as EdoLiteSystem != null)
                                 parameters = new[] { honestMarkSystem };
@@ -1231,9 +1233,10 @@ namespace HonestMarkSystem.Models
                             loadContext.SetLoadingText("Отправка УПД");
                             if (edoSystem as DiadocEdoSystem != null)
                             {
-                                var orgId = parameters[0] as string;
+                                var boxId = parameters[0] as string;
+                                var orgId = parameters[1] as string;
 
-                                parameters = new object[] { orgId, receiverInn, "ДОП", null, null };
+                                parameters = new object[] { boxId, orgId, receiverInn, "ДОП", null, null };
                             }
                             else if (edoSystem as EdoLiteSystem != null)
                             {

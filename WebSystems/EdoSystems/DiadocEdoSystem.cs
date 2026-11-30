@@ -83,11 +83,12 @@ namespace WebSystems.EdoSystems
 
         public override object SendUniversalTransferDocument(byte[] content, byte[] signature, string emchdId, params object[] parameters)
         {
-            var myOrgId = parameters[0] as string;
-            var recipientInn = parameters[1] as string;
-            var function = parameters[2] as string;
-            var comment = parameters[3] as string;
-            var customDocumentId = parameters[4] as string;
+            var myBoxId = parameters[0] as string;
+            var myOrgId = parameters[1] as string;
+            var recipientInn = parameters[2] as string;
+            var function = parameters[3] as string;
+            var comment = parameters[4] as string;
+            var customDocumentId = parameters[5] as string;
 
             var documentAttachment = new Diadoc.Api.Proto.Events.DocumentAttachment
             {
@@ -118,21 +119,26 @@ namespace WebSystems.EdoSystems
             if(signature != null)
                 documentAttachment.SignedContent.Signature = signature;
 
-            var counteragentOrgId = GetCounteragentOrgId(myOrgId, recipientInn, null);
+            var counteragentOrgId = GetCounteragentOrgId(myBoxId, recipientInn, null);
 
             return ((WebClients.DiadocEdoClient)_webClient).SendXmlDocument(myOrgId, counteragentOrgId, false, documentAttachment);
         }
 
-        public string GetMyOrgId(string inn, string kpp = null)
+        public Diadoc.Api.Proto.Organization GetMyOrganization(string inn, string kpp = null)
         {
             var organization = ((WebClients.DiadocEdoClient)_webClient).GetMyOrganizationByInnKpp(inn, kpp);
 
-            return organization?.OrgId;
+            var boxIdGuid = organization?.Boxes?.FirstOrDefault()?.BoxIdGuid;
+
+            if (string.IsNullOrEmpty(boxIdGuid))
+                throw new Exception("Не задан идентификатор ящика организации.");
+
+            return organization;
         }
 
-        public string GetCounteragentOrgId(string myOrgId, string inn, string kpp)
+        public string GetCounteragentOrgId(string myBoxId, string inn, string kpp)
         {
-            var counteragents = ((WebClients.DiadocEdoClient)_webClient).GetKontragents(myOrgId);
+            var counteragents = ((WebClients.DiadocEdoClient)_webClient).GetKontragents(myBoxId);
 
             Diadoc.Api.Proto.Counteragent counteragent;
 
@@ -328,7 +334,12 @@ namespace WebSystems.EdoSystems
             if (organization == null)
                 throw new Exception($"Не найдена организация с ИНН {inn}");
 
-            var counteragents = ((WebClients.DiadocEdoClient)_webClient).GetKontragents(organization.OrgId)
+            var boxIdGuid = organization?.Boxes?.FirstOrDefault()?.BoxIdGuid;
+
+            if (string.IsNullOrEmpty(boxIdGuid))
+                throw new Exception("Не задан идентификатор ящика организации.");
+
+            var counteragents = ((WebClients.DiadocEdoClient)_webClient).GetKontragents(boxIdGuid)
                 .Where(c => c.Organization != null && !string.IsNullOrEmpty(c.Organization.OrgId) && c.Organization.Boxes?.FirstOrDefault() != null);
 
             var result = (from c in counteragents select new KeyValuePair<Diadoc.Api.Proto.Box, Diadoc.Api.Proto.Organization>(c?.Organization?.Boxes?.FirstOrDefault(), c?.Organization)).ToList();
@@ -350,8 +361,8 @@ namespace WebSystems.EdoSystems
             }
             else
             {
-                var myOrgId = parameters[0] as string;
-                var counteragents = ((WebClients.DiadocEdoClient)_webClient).GetKontragents(myOrgId);
+                var myBoxId = parameters[0] as string;
+                var counteragents = ((WebClients.DiadocEdoClient)_webClient).GetKontragents(myBoxId);
 
                 var fnsParticipantId = (from c in counteragents
                                         where c?.Organization?.Inn == inn

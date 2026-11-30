@@ -22,6 +22,7 @@ namespace WebSystems.WebClients
         private static readonly object syncRoot = new object();
         private string _authToken => _cache.Token ?? "";
         private string _actualBoxId;
+        private string _actualBoxIdGuid;
         private string _orgCertInn;
 
         /// <summary>
@@ -80,7 +81,8 @@ namespace WebSystems.WebClients
             }
             else
             {
-                var counteragents = GetKontragents(senderOrgId);
+                var senderBoxIdGuid = senderOrganization?.Boxes?.FirstOrDefault()?.BoxIdGuid;
+                var counteragents = GetKontragents(senderBoxIdGuid);
 
                 counteragents = counteragents.Where(c => c.Organization?.OrgId == recipientOrgId)?
                     .ToList() ?? new List<Counteragent>();
@@ -172,7 +174,7 @@ namespace WebSystems.WebClients
             return CallApiSafe(new Func<MessagePatch>(() => { return _api.PostMessagePatchV4(_authToken, messageToPost); }));
         }
 
-        public List<Counteragent> GetKontragents(string orgId = null)
+        public List<Counteragent> GetKontragents(string boxId = null)
         {
             CounteragentList list;
 
@@ -182,17 +184,15 @@ namespace WebSystems.WebClients
 
             do
             {
-                if (string.IsNullOrEmpty(orgId))
+                if (string.IsNullOrEmpty(boxId))
                 {
                     OrganizationList MyOrganizations = CallApiSafe(new Func<OrganizationList>(() => _api.GetMyOrganizations(_authToken, false)));
                     Organization myOrganization = MyOrganizations.Organizations.First();
 
-                    list = CallApiSafe(new Func<CounteragentList>(() => { return _api.GetCounteragents(_authToken, myOrganization.OrgId, "IsMyCounteragent", currentIndexKey); }));
+                    boxId = myOrganization?.Boxes?.FirstOrDefault()?.BoxIdGuid ?? _actualBoxId.Substring(0, _actualBoxId.IndexOf('@'));
                 }
-                else
-                {
-                    list = CallApiSafe(new Func<CounteragentList>(() => { return _api.GetCounteragents(_authToken, orgId, "IsMyCounteragent", currentIndexKey); }));
-                }
+
+                list = CallApiSafe(new Func<CounteragentList>(() => { return _api.GetCounteragentsV3(_authToken, boxId, "IsMyCounteragent", currentIndexKey); }));
 
                 currentIndexKey = null;
 
@@ -525,6 +525,7 @@ namespace WebSystems.WebClients
                     throw new Exception("Не найдена организация, соответствующая самому сертификату подписанта.");
 
                 _actualBoxId = myOrg.Boxes.First().BoxId;
+                _actualBoxIdGuid = myOrg.Boxes.First().BoxIdGuid;
 
                 return true;
             }
@@ -549,6 +550,7 @@ namespace WebSystems.WebClients
 
                 _orgCertInn = orgCertInn;
                 _actualBoxId = myOrg.Boxes.First().BoxId;
+                _actualBoxIdGuid = myOrg.Boxes.First().BoxIdGuid;
                 _cache.Save(_cache, _certificate.Thumbprint);
 
                 return true;

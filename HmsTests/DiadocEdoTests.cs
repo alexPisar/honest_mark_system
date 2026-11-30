@@ -84,9 +84,11 @@ namespace HmsTests
             if(edo as WebSystems.EdoSystems.DiadocEdoSystem != null)
             {
                 var diadocEdoSystem = edo as WebSystems.EdoSystems.DiadocEdoSystem;
-                var orgId = diadocEdoSystem.GetMyOrgId("253800573557");
+                var organization = diadocEdoSystem.GetMyOrganization("253800573557");
+                var boxId = organization.Boxes.FirstOrDefault().BoxIdGuid;
+                var orgId = organization.OrgId;
 
-                parameters = new[] { orgId };
+                parameters = new[] { boxId, orgId };
             }
             else if (edo as WebSystems.EdoSystems.EdoLiteSystem != null)
             {
