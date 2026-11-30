@@ -17,5 +17,8 @@ namespace WebSystems.Models
 
         [JsonProperty(PropertyName = "inn")]
         public string Inn { get; set; }
+
+        [JsonProperty(PropertyName = "unitedToken")]
+        public bool UnitedToken { get; set; }
     }
 }

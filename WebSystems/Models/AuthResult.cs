@@ -12,6 +12,9 @@ namespace WebSystems.Models
         [JsonProperty(PropertyName = "token")]
         public string Token { get; set; }
 
+        [JsonProperty(PropertyName = "uuidToken")]
+        public string UuidToken { get; set; }
+
         [JsonProperty(PropertyName = "code")]
         public string ErrorCode { get; set; }
 
